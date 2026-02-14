@@ -45,7 +45,8 @@ body::before{
 
 .shell{
   min-height:100vh;
-  padding: calc(14px + var(--safeTop)) 14px calc(120px + var(--safeBottom));
+  /* Reserve space for the fixed keypad so lists never get covered */
+  padding: calc(14px + var(--safeTop)) 14px calc(var(--kb, 260px) + 18px);
 }
 
 .shell-route{padding-bottom: calc(90px + var(--safeBottom))}

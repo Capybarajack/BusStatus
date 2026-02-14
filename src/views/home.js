@@ -97,6 +97,14 @@ export function renderHome(root, { city }) {
   shell.append(app, keypad)
   root.append(shell)
 
+  // Measure keypad height and reserve space so content isn't hidden behind it.
+  const syncKb = () => {
+    const h = keypad.getBoundingClientRect().height || 260
+    document.documentElement.style.setProperty('--kb', `${Math.ceil(h)}px`)
+  }
+  requestAnimationFrame(syncKb)
+  window.addEventListener('resize', syncKb, { passive: true })
+
   const input = app.querySelector('.search-input')
   const favList = app.querySelector('#favList')
   const resList = app.querySelector('#resList')
