@@ -3,7 +3,7 @@ const KEY = {
   lastCity: 'busstatus:lastCity:v1',
   // v1 single stop (legacy)
   favStop: 'busstatus:favStop:v1',
-  // v2 up to 3 stops (new)
+  // v2 up to 5 stops (new)
   favStops: 'busstatus:favStops:v2',
   favDir: 'busstatus:favDir:v1',
   lastQueryByCity: 'busstatus:lastQueryByCity:v1'
@@ -152,7 +152,7 @@ export function getFavoriteStops() {
       return next
     }
 
-    return list.slice(0, 3)
+    return list.slice(0, 5)
   } catch {
     if (legacy) return [legacy]
     return []
@@ -160,7 +160,7 @@ export function getFavoriteStops() {
 }
 
 export function setFavoriteStops(list) {
-  const out = uniqStops(list).slice(0, 3)
+  const out = uniqStops(list).slice(0, 5)
   localStorage.setItem(KEY.favStops, JSON.stringify(out))
   return out
 }
@@ -169,7 +169,7 @@ export function setPrimaryFavoriteStop(name) {
   const v = String(name || '').trim()
   if (!v) return ''
   const list = getFavoriteStops().filter((x) => x !== v)
-  const out = [v, ...list].slice(0, 3)
+  const out = [v, ...list].slice(0, 5)
   setFavoriteStops(out)
   return out[0] || ''
 }
@@ -186,13 +186,13 @@ export function toggleFavoriteStop(name) {
     return setFavoriteStops(list)
   }
 
-  if (list.length >= 3) {
+  if (list.length >= 5) {
     // keep unchanged
     return list
   }
 
   // Add as primary (most recent)
-  const out = [v, ...list].slice(0, 3)
+  const out = [v, ...list].slice(0, 5)
   return setFavoriteStops(out)
 }
 

@@ -86,7 +86,7 @@ export function renderRoute(root, { city, route, dir: initialDir }) {
 
       const pinBtn = el('button', {
         class: `favSetBtn ${isFav ? 'favSetBtn-on' : ''}`,
-        title: isFav ? '取消最愛站點' : '加入最愛站點（最多3個）',
+        title: isFav ? '取消最愛站點' : '加入最愛站點（最多5個）',
         onclick: (e) => {
           e.stopPropagation()
           if (!stopName || stopName === '—') return
@@ -95,8 +95,8 @@ export function renderRoute(root, { city, route, dir: initialDir }) {
           const after = toggleFavoriteStop(stopName)
           favStops = after
 
-          if (before.length === 3 && after.length === 3 && !before.includes(stopName)) {
-            toast('最愛站點最多 3 個', 'warn')
+          if (before.length === 5 && after.length === 5 && !before.includes(stopName)) {
+            toast('最愛站點最多 5 個', 'warn')
           } else {
             toast(isFav ? '已移除最愛站點' : `已加入：${stopName}`, 'info')
           }

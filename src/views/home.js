@@ -221,7 +221,7 @@ export function renderHome(root, { city }) {
     }
 
     sheet.append(
-      el('h3', {}, '最愛站點（最多 3 個）'),
+      el('h3', {}, '最愛站點（最多 5 個）'),
       el('p', {}, '首頁的最愛路線預設顯示「第一個站點」的到站時間；你可以在這裡點站名切換。'),
       listHost,
       el('div', { class: 'field' }, input),
@@ -245,8 +245,8 @@ export function renderHome(root, { city }) {
             if (!name) return
             const before = getFavoriteStops()
             const after = toggleFavoriteStop(name)
-            if (before.length === 3 && after.length === 3 && !before.includes(name)) {
-              toast('最愛站點最多 3 個', 'warn')
+            if (before.length === 5 && after.length === 5 && !before.includes(name)) {
+              toast('最愛站點最多 5 個', 'warn')
               return
             }
             // make it primary
@@ -276,7 +276,7 @@ export function renderHome(root, { city }) {
     const title = favStops.length ? `已設定 ${favStops.length} 個` : '尚未設定'
     const sub = favStops.length
       ? '首頁最愛路線預設顯示第一個站點（可點站名切換）。'
-      : '在站牌頁點 ★ 收藏站點（最多 3 個）。'
+      : '在站牌頁點 ★ 收藏站點（最多 5 個）。'
 
     const chips = el('div', { class: 'chips' },
       ...(favStops.length
