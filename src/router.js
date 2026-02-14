@@ -14,7 +14,8 @@ export function mountApp(root) {
     if (path.startsWith('#/route')) {
       renderRoute(root, {
         city: params.get('city') || 'Taipei',
-        route: params.get('route') || ''
+        route: params.get('route') || '',
+        dir: params.get('dir')
       })
       return
     }

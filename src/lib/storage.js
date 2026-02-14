@@ -4,11 +4,44 @@ const KEY = {
   favStop: 'busstatus:favStop:v1'
 }
 
+function baseId(routeItem) {
+  return routeItem?.RouteUID || `${routeItem?.City}:${routeItem?.RouteName?.Zh_tw}`
+}
+
+function favKey(routeItem, direction) {
+  const d = direction === 0 || direction === 1 ? String(direction) : '0'
+  return `${baseId(routeItem)}::${d}`
+}
+
+function normalizeFavEntry(routeItem, direction) {
+  return {
+    ...routeItem,
+    Direction: direction === 0 || direction === 1 ? Number(direction) : 0
+  }
+}
+
 export function loadFavorites() {
   try {
     const raw = localStorage.getItem(KEY.fav)
     const arr = JSON.parse(raw || '[]')
-    return Array.isArray(arr) ? arr : []
+    const list = Array.isArray(arr) ? arr : []
+
+    // Migrate old schema (no Direction) -> two entries (0 and 1)
+    let changed = false
+    const out = []
+    for (const it of list) {
+      if (it && (it.Direction === 0 || it.Direction === 1)) {
+        out.push(it)
+        continue
+      }
+      if (it) {
+        changed = true
+        out.push(normalizeFavEntry(it, 0), normalizeFavEntry(it, 1))
+      }
+    }
+
+    if (changed) saveFavorites(dedupeFavorites(out))
+    return dedupeFavorites(changed ? out : list)
   } catch {
     return []
   }
@@ -18,23 +51,63 @@ export function saveFavorites(list) {
   localStorage.setItem(KEY.fav, JSON.stringify(list))
 }
 
-export function toggleFavorite(routeItem) {
+function dedupeFavorites(list) {
+  const seen = new Set()
+  const out = []
+  for (const it of Array.isArray(list) ? list : []) {
+    const key = favKey(it, it?.Direction)
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(it)
+  }
+  return out
+}
+
+export function toggleFavorite(routeItem, direction = 0) {
   const favs = loadFavorites()
-  const id = routeItem?.RouteUID || `${routeItem?.City}:${routeItem?.RouteName?.Zh_tw}`
-  const idx = favs.findIndex((x) => (x?.RouteUID || `${x?.City}:${x?.RouteName?.Zh_tw}`) === id)
+  const key = favKey(routeItem, direction)
+  const idx = favs.findIndex((x) => favKey(x, x?.Direction) === key)
   if (idx >= 0) {
     favs.splice(idx, 1)
   } else {
-    favs.unshift(routeItem)
+    favs.unshift(normalizeFavEntry(routeItem, direction))
   }
-  saveFavorites(favs)
-  return favs
+  const out = dedupeFavorites(favs)
+  saveFavorites(out)
+  return out
 }
 
-export function isFavorite(routeItem) {
+export function toggleFavoriteBoth(routeItem) {
   const favs = loadFavorites()
-  const id = routeItem?.RouteUID || `${routeItem?.City}:${routeItem?.RouteName?.Zh_tw}`
-  return favs.some((x) => (x?.RouteUID || `${x?.City}:${x?.RouteName?.Zh_tw}`) === id)
+  const k0 = favKey(routeItem, 0)
+  const k1 = favKey(routeItem, 1)
+  const has0 = favs.some((x) => favKey(x, x?.Direction) === k0)
+  const has1 = favs.some((x) => favKey(x, x?.Direction) === k1)
+
+  let next = favs
+  if (has0 || has1) {
+    next = favs.filter((x) => {
+      const k = favKey(x, x?.Direction)
+      return k !== k0 && k !== k1
+    })
+  } else {
+    next = [normalizeFavEntry(routeItem, 0), normalizeFavEntry(routeItem, 1), ...favs]
+  }
+
+  const out = dedupeFavorites(next)
+  saveFavorites(out)
+  return out
+}
+
+export function isFavorite(routeItem, direction = null) {
+  const favs = loadFavorites()
+  if (direction === 0 || direction === 1) {
+    const key = favKey(routeItem, direction)
+    return favs.some((x) => favKey(x, x?.Direction) === key)
+  }
+  // any direction
+  const bid = baseId(routeItem)
+  return favs.some((x) => baseId(x) === bid)
 }
 
 export function getLastCity(defaultCity = 'Taipei') {

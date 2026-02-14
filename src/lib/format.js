@@ -35,11 +35,14 @@ function normStopName(s) {
     .trim()
 }
 
-export function pickEtaToFavoriteStop(etaRows, favoriteStopName) {
+export function pickEtaToFavoriteStop(etaRows, favoriteStopName, direction = null) {
   const fav = normStopName(favoriteStopName)
   if (!fav) return null
 
-  const rows = Array.isArray(etaRows) ? etaRows : []
+  const allRows = Array.isArray(etaRows) ? etaRows : []
+  const rows = direction === 0 || direction === 1
+    ? allRows.filter((r) => Number(r?.Direction) === Number(direction))
+    : allRows
 
   let matches = rows.filter((r) => normStopName(r?.StopName?.Zh_tw) === fav)
   if (!matches.length) {
@@ -63,7 +66,9 @@ export function pickEtaToFavoriteStop(etaRows, favoriteStopName) {
     normal.sort((a, b) => a.sec - b.sec)
     const best = normal[0]
     const m = Math.max(0, Math.round(best.sec / 60))
-    const dirLabel = best.dir === 1 ? '返' : '去'
+    const dirLabel = direction === 0 || direction === 1
+      ? (Number(direction) === 1 ? '返' : '去')
+      : (best.dir === 1 ? '返' : '去')
     const mm = m <= 0 ? '進站' : `${m} 分`
     const tone = m <= 3 ? 'hot' : m <= 8 ? 'warm' : 'cool'
     return { text: `${favoriteStopName} · ${dirLabel} ${mm}`, tone }

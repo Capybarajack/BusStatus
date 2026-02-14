@@ -4,7 +4,7 @@ import { etaBadge, stopStatusLabel, fmtClock } from '../lib/format'
 import { getFavoriteStop, setFavoriteStop, clearFavoriteStop } from '../lib/storage'
 import { toast } from '../components/toast'
 
-export function renderRoute(root, { city, route }) {
+export function renderRoute(root, { city, route, dir: initialDir }) {
   const shell = el('div', { class: 'shell shell-route' })
   const app = el('div', { class: 'app' })
 
@@ -23,8 +23,8 @@ export function renderRoute(root, { city, route }) {
   const header = el('div', { class: 'routeHeader' }, back, title, info)
 
   const tabs = el('div', { class: 'tabs' },
-    el('button', { class: 'tab tab-on', 'data-dir': '0' }, '去程'),
-    el('button', { class: 'tab', 'data-dir': '1' }, '返程')
+    el('button', { class: `tab ${dir === 0 ? 'tab-on' : ''}`, 'data-dir': '0' }, '去程'),
+    el('button', { class: `tab ${dir === 1 ? 'tab-on' : ''}`, 'data-dir': '1' }, '返程')
   )
 
   const list = el('div', { class: 'stopList' })
@@ -38,7 +38,7 @@ export function renderRoute(root, { city, route }) {
   shell.append(app)
   root.append(shell)
 
-  let dir = 0
+  let dir = initialDir === '1' ? 1 : 0
   let lastData = []
   let favStop = getFavoriteStop()
 

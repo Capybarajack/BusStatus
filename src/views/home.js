@@ -5,6 +5,7 @@ import {
   setLastCity,
   loadFavorites,
   toggleFavorite,
+  toggleFavoriteBoth,
   isFavorite,
   getFavoriteStop,
   setFavoriteStop,
@@ -133,7 +134,8 @@ export function renderHome(root, { city }) {
   function openRoute(item) {
     const route = item?.RouteName?.Zh_tw || ''
     const c = item?.City || city
-    location.hash = `#/route?city=${encodeURIComponent(c)}&route=${encodeURIComponent(route)}`
+    const d = item?.Direction === 1 ? '1' : '0'
+    location.hash = `#/route?city=${encodeURIComponent(c)}&route=${encodeURIComponent(route)}&dir=${encodeURIComponent(d)}`
   }
 
   function openFavStopSheet() {
@@ -214,35 +216,50 @@ export function renderHome(root, { city }) {
 
     if (Date.now() < favCooldownUntil) return
 
-    const keyFor = (it) => `${it?.City || city}:${it?.RouteUID || it?.RouteName?.Zh_tw}:${favStop}`
+    const baseKey = (it) => `${it?.City || city}:${it?.RouteUID || it?.RouteName?.Zh_tw}`
+    const keyFor = (it) => `${baseKey(it)}:${it?.Direction === 1 ? 1 : 0}:${favStop}`
 
-    const tasks = favs.map((it) => async () => {
-      const route = it?.RouteName?.Zh_tw || ''
+    // Group by route so we fetch ETA once per route, then compute hints per direction.
+    const groups = new Map()
+    for (const it of favs) {
+      const k = baseKey(it)
+      groups.set(k, [...(groups.get(k) || []), it])
+    }
+
+    const tasks = Array.from(groups.values()).map((items) => async () => {
+      const it0 = items[0]
+      const route = it0?.RouteName?.Zh_tw || ''
       if (!route) return
 
-      const k = keyFor(it)
-      const cached = hintCache.get(k)
-      if (!force && cached && Date.now() - cached.at < 30_000) {
-        applyHintToCard(it, cached.hint)
+      // If all direction-hints cached recently, skip network.
+      const allCached = items.every((it) => {
+        const cached = hintCache.get(keyFor(it))
+        return !force && cached && Date.now() - cached.at < 30_000
+      })
+
+      if (allCached) {
+        items.forEach((it) => applyHintToCard(it, hintCache.get(keyFor(it))?.hint))
         return
       }
 
       try {
-        const rows = await getEta({ city: it?.City || city, route })
-        const hint = pickEtaToFavoriteStop(rows, favStop)
-        if (hint) {
-          hintCache.set(k, { at: Date.now(), hint })
-          applyHintToCard(it, hint)
+        const rows = await getEta({ city: it0?.City || city, route })
+        for (const it of items) {
+          const hint = pickEtaToFavoriteStop(rows, favStop, it?.Direction)
+          if (hint) {
+            hintCache.set(keyFor(it), { at: Date.now(), hint })
+            applyHintToCard(it, hint)
+          }
         }
       } catch (e) {
         if (Number(e?.status) === 429) {
           const ra = Number(e?.retryAfter || 12) || 12
           favCooldownUntil = Date.now() + ra * 1000
           toast(`TDX 查詢受限：${ra}s 後再試`, 'warn')
-          applyHintToCard(it, { text: `${favStop} · 受限`, tone: 'muted' })
+          items.forEach((it) => applyHintToCard(it, { text: `${favStop} · 受限`, tone: 'muted' }))
           return
         }
-        applyHintToCard(it, { text: `${favStop} · 失敗`, tone: 'muted' })
+        items.forEach((it) => applyHintToCard(it, { text: `${favStop} · 失敗`, tone: 'muted' }))
       }
     })
 
@@ -260,7 +277,8 @@ export function renderHome(root, { city }) {
   }
 
   function applyHintToCard(item, hint) {
-    const id = item?.RouteUID || `${item?.City}:${item?.RouteName?.Zh_tw}`
+    const base = item?.RouteUID || `${item?.City}:${item?.RouteName?.Zh_tw}`
+    const id = `${base}::${item?.Direction === 1 ? 1 : 0}`
     const node = favList.querySelector(`[data-fav-id="${CSS.escape(id)}"]`)
     if (!node) return
     const hn = node.querySelector('.route-hint')
@@ -272,32 +290,48 @@ export function renderHome(root, { city }) {
   let lastFavs = []
   function paintFavorites() {
     const favs = loadFavorites().filter((f) => (f?.City || '') === city)
-    lastFavs = favs.slice(0, 12)
+
+    // Show per-direction favorites. (Schema already migrated to include Direction.)
+    const sorted = favs
+      .slice()
+      .sort((a, b) => {
+        const an = a?.RouteName?.Zh_tw || ''
+        const bn = b?.RouteName?.Zh_tw || ''
+        if (an !== bn) return String(an).localeCompare(String(bn), 'zh-Hant')
+        return Number(a?.Direction ?? 0) - Number(b?.Direction ?? 0)
+      })
+
+    lastFavs = sorted.slice(0, 16)
 
     favList.innerHTML = ''
-    if (!favs.length) {
+    if (!sorted.length) {
       favList.append(el('div', { class: 'empty' }, '還沒有最愛路線，點右側星星收藏。'))
       return
     }
 
     for (const item of lastFavs) {
-      const id = item?.RouteUID || `${item?.City}:${item?.RouteName?.Zh_tw}`
+      const base = item?.RouteUID || `${item?.City}:${item?.RouteName?.Zh_tw}`
+      const id = `${base}::${item?.Direction === 1 ? 1 : 0}`
+
       const card = routeCard({
         item,
         favorite: true,
+        dirTag: item?.Direction === 1 ? '返程' : '去程',
         hint: favStop ? { text: `${favStop} · 讀取中…`, tone: 'muted' } : null,
         onToggleFav: (it) => {
-          toggleFavorite(it)
+          // In favorites list: toggle only this direction
+          toggleFavorite(it, it?.Direction === 1 ? 1 : 0)
           paintFavorites()
           paintResults(lastResults)
         },
         onOpen: openRoute
       })
+
       card.dataset.favId = id
       favList.append(card)
     }
 
-    // Default show ETA-to-fav-stop for each favorite route
+    // Default show ETA-to-fav-stop for each favorite route (same direction only)
     updateFavHints(lastFavs)
   }
 
@@ -323,11 +357,15 @@ export function renderHome(root, { city }) {
         item,
         favorite: isFavorite(item),
         onToggleFav: (it) => {
-          toggleFavorite(it)
+          // From search results: toggle BOTH directions (adds two favorites)
+          toggleFavoriteBoth(it)
           paintFavorites()
           paintResults(list)
         },
-        onOpen: openRoute
+        onOpen: (it) => {
+          // From search results we don't know direction yet; default open 去程
+          location.hash = `#/route?city=${encodeURIComponent(it?.City || city)}&route=${encodeURIComponent(it?.RouteName?.Zh_tw || '')}&dir=0`
+        }
       })
       card.style.animationDelay = `${Math.min(240, i * 20)}ms`
       card.classList.add('reveal')
