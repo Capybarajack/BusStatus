@@ -103,21 +103,39 @@ apiRouter.get('/eta', async (req, res) => {
     if (!route) return res.status(400).json({ error: 'Missing route' })
 
     const cacheKey = `eta:${city}:${route}`
+    const coolKey = `cool:${cacheKey}`
+
+    const cool = cache.get(coolKey)
+    if (cool) {
+      res.setHeader('retry-after', String(cool.retryAfterSec || 12))
+      return res.status(429).json({ error: 'TDX_RATE_LIMIT', status: 429, retryAfter: String(cool.retryAfterSec || 12) })
+    }
+
     const data = await cache.wrap(
       cacheKey,
-      () =>
-        tdxGet(
-          `/v2/Bus/EstimatedTimeOfArrival/City/${encodeURIComponent(city)}/${encodeURIComponent(route)}`,
-          {
-            $format: 'JSON'
+      async () => {
+        try {
+          return await tdxGet(
+            `/v2/Bus/EstimatedTimeOfArrival/City/${encodeURIComponent(city)}/${encodeURIComponent(route)}`,
+            {
+              $format: 'JSON'
+            }
+          )
+        } catch (e) {
+          if (e?.status === 429) {
+            const ra = Number(e?.retryAfter || 12) || 12
+            cache.set(coolKey, { retryAfterSec: ra }, ra * 1000)
           }
-        ),
+          throw e
+        }
+      },
       8_000
     )
 
     res.json(data)
   } catch (err) {
     const status = err?.status === 429 ? 429 : 500
+    if (status === 429 && err?.retryAfter) res.setHeader('retry-after', String(err.retryAfter))
     res.status(status).json({
       error: String(err?.message || err),
       status,
@@ -133,20 +151,36 @@ apiRouter.get('/realtime', async (req, res) => {
     if (!route) return res.status(400).json({ error: 'Missing route' })
 
     const cacheKey = `rt:${city}:${route}`
+    const coolKey = `cool:${cacheKey}`
+
+    const cool = cache.get(coolKey)
+    if (cool) {
+      res.setHeader('retry-after', String(cool.retryAfterSec || 12))
+      return res.status(429).json({ error: 'TDX_RATE_LIMIT', status: 429, retryAfter: String(cool.retryAfterSec || 12) })
+    }
+
     const data = await cache.wrap(
       cacheKey,
       async () => {
-        const [a1, a2] = await Promise.all([
-          tdxGet(
-            `/v2/Bus/RealTimeByFrequency/City/${encodeURIComponent(city)}/${encodeURIComponent(route)}`,
-            { $format: 'JSON' }
-          ).catch(() => []),
-          tdxGet(
-            `/v2/Bus/RealTimeNearStop/City/${encodeURIComponent(city)}/${encodeURIComponent(route)}`,
-            { $format: 'JSON' }
-          ).catch(() => [])
-        ])
-        return { a1, a2 }
+        try {
+          const [a1, a2] = await Promise.all([
+            tdxGet(
+              `/v2/Bus/RealTimeByFrequency/City/${encodeURIComponent(city)}/${encodeURIComponent(route)}`,
+              { $format: 'JSON' }
+            ).catch(() => []),
+            tdxGet(
+              `/v2/Bus/RealTimeNearStop/City/${encodeURIComponent(city)}/${encodeURIComponent(route)}`,
+              { $format: 'JSON' }
+            ).catch(() => [])
+          ])
+          return { a1, a2 }
+        } catch (e) {
+          if (e?.status === 429) {
+            const ra = Number(e?.retryAfter || 12) || 12
+            cache.set(coolKey, { retryAfterSec: ra }, ra * 1000)
+          }
+          throw e
+        }
       },
       8_000
     )
@@ -154,6 +188,7 @@ apiRouter.get('/realtime', async (req, res) => {
     res.json(data)
   } catch (err) {
     const status = err?.status === 429 ? 429 : 500
+    if (status === 429 && err?.retryAfter) res.setHeader('retry-after', String(err.retryAfter))
     res.status(status).json({
       error: String(err?.message || err),
       status,

@@ -90,7 +90,32 @@ export function renderRoute(root, { city, route }) {
   const updated = footer.querySelector('#updated')
   const refreshBtn = footer.querySelector('#refresh')
 
+  let cooldownUntil = 0
+  let cooldownTimer
+
+  function setCooldown(seconds) {
+    const s = Math.max(3, Math.min(60, Number(seconds) || 12))
+    cooldownUntil = Date.now() + s * 1000
+
+    clearInterval(cooldownTimer)
+    cooldownTimer = setInterval(() => {
+      const left = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000))
+      if (left <= 0) {
+        clearInterval(cooldownTimer)
+        updated.textContent = `可更新 · ${fmtClock()}`
+        refreshBtn.disabled = false
+        refreshBtn.textContent = '更新'
+      } else {
+        updated.textContent = `查詢受限（${left}s） · ${fmtClock()}`
+        refreshBtn.disabled = true
+        refreshBtn.textContent = '稍候'
+      }
+    }, 300)
+  }
+
   async function refresh() {
+    if (Date.now() < cooldownUntil) return
+
     refreshBtn.disabled = true
     refreshBtn.textContent = '更新中…'
     try {
@@ -98,13 +123,24 @@ export function renderRoute(root, { city, route }) {
       updated.textContent = `4 秒前更新 · ${fmtClock()}`
       paint()
     } catch (e) {
+      const is429 = Number(e?.status) === 429
+      if (is429) {
+        const ra = e?.retryAfter || 12
+        toast('TDX 查詢太頻繁：稍後自動恢復', 'warn')
+        setCooldown(ra)
+        // Keep the previous list on screen; just show the cooldown.
+        return
+      }
+
       toast('讀取失敗：請確認後端/金鑰', 'warn')
       list.innerHTML = ''
       list.append(el('div', { class: 'empty' }, 'API 連線失敗。'))
       console.error(e)
     } finally {
-      refreshBtn.disabled = false
-      refreshBtn.textContent = '更新'
+      if (Date.now() >= cooldownUntil) {
+        refreshBtn.disabled = false
+        refreshBtn.textContent = '更新'
+      }
     }
   }
 
