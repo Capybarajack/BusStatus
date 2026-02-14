@@ -146,11 +146,7 @@ export function renderRoute(root, { city, route }) {
 
   refreshBtn.addEventListener('click', refresh)
 
-  // Initial load + gentle auto-refresh
-  refresh()
-  const t = setInterval(() => {
-    if (document.visibilityState === 'visible') refresh()
-  }, 20_000)
-
-  window.addEventListener('hashchange', () => clearInterval(t), { once: true })
+  // Manual refresh only (no auto calls)
+  updated.textContent = `按「更新」取得到站資訊 · ${fmtClock()}`
+  list.append(el('div', { class: 'empty' }, '按下方「更新」才會向 TDX 查詢（省額度模式）。'))
 }
