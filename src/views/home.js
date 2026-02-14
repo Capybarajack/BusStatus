@@ -68,11 +68,15 @@ export function renderHome(root, { city }) {
     )
   )
 
-  const ad = el('div', { class: 'ad' },
-    el('div', { class: 'ad-badge' }, 'SPOTLIGHT'),
-    el('div', { class: 'ad-title' }, '下一班車，像你一樣準時。'),
-    el('div', { class: 'ad-sub' }, '（這裡是廣告版位示意，可自行替換）')
-  )
+  // Spotlight / ad banner (disabled by default)
+  const SHOW_SPOTLIGHT = false
+  const ad = SHOW_SPOTLIGHT
+    ? el('div', { class: 'ad' },
+        el('div', { class: 'ad-badge' }, 'SPOTLIGHT'),
+        el('div', { class: 'ad-title' }, '下一班車，像你一樣準時。'),
+        el('div', { class: 'ad-sub' }, '（這裡是廣告版位示意，可自行替換）')
+      )
+    : null
 
   const favStopPanel = el('div', { class: 'favstop' })
 
@@ -123,7 +127,9 @@ export function renderHome(root, { city }) {
     }
   })
 
-  app.append(top, searchWrap, ad, sectionFav, sectionRes)
+  app.append(top, searchWrap)
+  if (ad) app.append(ad)
+  app.append(sectionFav, sectionRes)
   shell.append(app, keypad)
   root.append(shell)
 
