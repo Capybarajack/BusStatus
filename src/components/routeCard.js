@@ -1,7 +1,7 @@
 import { el } from '../lib/dom'
 import { routeAccent } from '../lib/format'
 
-export function routeCard({ item, favorite = false, onToggleFav, onOpen }) {
+export function routeCard({ item, favorite = false, hint = null, onToggleFav, onOpen }) {
   const nameZh = item?.RouteName?.Zh_tw || ''
   const dep = item?.DepartureStopNameZh || ''
   const dst = item?.DestinationStopNameZh || ''
@@ -18,6 +18,10 @@ export function routeCard({ item, favorite = false, onToggleFav, onOpen }) {
     }
   })
 
+  const hintNode = hint
+    ? el('div', { class: `route-hint route-hint-${hint.tone || 'muted'}` }, hint.text || '')
+    : null
+
   const card = el('div', {
     class: `route-card ${accent}`,
     role: 'button',
@@ -26,7 +30,8 @@ export function routeCard({ item, favorite = false, onToggleFav, onOpen }) {
   },
     el('div', { class: 'route-left' },
       el('div', { class: 'route-no' }, nameZh || '—'),
-      el('div', { class: 'route-sub' }, subtitle)
+      el('div', { class: 'route-sub' }, subtitle),
+      hintNode
     ),
     el('div', { class: 'route-right' },
       el('div', { class: 'route-city' }, item?.City || ''),

@@ -143,6 +143,43 @@ body::before{
 .section-title{font-weight:800; letter-spacing:.02em}
 .section-note{font-size:12px; color:rgba(255,255,255,.66)}
 
+.mini-btn{
+  border: 1px solid rgba(255,255,255,.18);
+  background: rgba(0,0,0,.14);
+  color: rgba(255,255,255,.86);
+  border-radius: 999px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.favstop{
+  margin: 6px 0 10px;
+  padding: 10px 12px;
+  border-radius: var(--r);
+  background: rgba(255,255,255,.10);
+  border: 1px solid rgba(255,255,255,.14);
+  backdrop-filter: blur(12px);
+}
+
+.favstop-row{display:flex; align-items:center; justify-content:space-between; gap:10px}
+.favstop-title{font-weight:900; letter-spacing:.02em}
+.favstop-sub{margin-top:4px; font-size:12px; color:rgba(255,255,255,.72)}
+.favstop-actions{display:flex; gap:8px}
+.favstop-btn{border:1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.14); color: rgba(255,255,255,.86); border-radius: 14px; padding: 10px 12px; font-weight:900}
+.favstop-btn-danger{background: rgba(255,72,72,.14); border-color: rgba(255,72,72,.24)}
+
+.sheet-backdrop{position:fixed; inset:0; background: rgba(0,0,0,.55); backdrop-filter: blur(8px); z-index:60}
+.sheet{position:fixed; left:0; right:0; bottom:0; z-index:61; padding: 14px 14px calc(14px + var(--safeBottom)); border-radius: 22px 22px 0 0; background: rgba(255,255,255,.92); color: var(--ink); box-shadow: var(--shadow)}
+.sheet h3{margin:0; font-family: var(--font-display); font-size:22px}
+.sheet p{margin:8px 0 0; color:#2c3550; opacity:.85; font-size:13px}
+.sheet .field{margin-top:12px; display:flex; gap:10px}
+.sheet input{flex:1; border-radius: 16px; border:1px solid rgba(15,30,70,.18); padding: 12px 12px; font-size:15px; outline:none}
+.sheet .sheet-actions{margin-top:12px; display:flex; gap:10px}
+.sheet .sheet-actions button{flex:1; border-radius: 16px; border:1px solid rgba(15,30,70,.16); background: rgba(15,30,70,.06); padding: 12px 12px; font-weight: 900}
+.sheet .sheet-actions .primary{background: rgba(43,102,255,.14); border-color: rgba(43,102,255,.26)}
+.sheet .sheet-actions .danger{background: rgba(255,72,72,.14); border-color: rgba(255,72,72,.26)}
+
 .list{display:flex; flex-direction:column; gap:10px}
 
 .route-card{
@@ -183,6 +220,26 @@ body::before{
   overflow:hidden;
   text-overflow:ellipsis;
 }
+
+.route-hint{
+  margin-top:8px;
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  padding:6px 10px;
+  border-radius: 999px;
+  font-size:11px;
+  font-weight:800;
+  letter-spacing:.02em;
+  width: fit-content;
+  border: 1px solid rgba(15,30,70,.12);
+  background: rgba(15,30,70,.06);
+  color:#1a2440;
+}
+.route-hint-hot{background: rgba(255,72,72,.12); border-color: rgba(255,72,72,.26); color:#b10e2f}
+.route-hint-warm{background: rgba(255,138,0,.12); border-color: rgba(255,138,0,.24); color:#a14a00}
+.route-hint-cool{background: rgba(43,102,255,.10); border-color: rgba(43,102,255,.22); color:#1d3db6}
+.route-hint-muted{background: rgba(125,135,160,.14); border-color: rgba(125,135,160,.22); color:#3a4358}
 
 .route-right{display:flex; align-items:center; gap:10px;}
 .route-city{

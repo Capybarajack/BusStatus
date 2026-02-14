@@ -1,6 +1,7 @@
 const KEY = {
   fav: 'busstatus:favorites:v1',
-  lastCity: 'busstatus:lastCity:v1'
+  lastCity: 'busstatus:lastCity:v1',
+  favStop: 'busstatus:favStop:v1'
 }
 
 export function loadFavorites() {
@@ -42,4 +43,22 @@ export function getLastCity(defaultCity = 'Taipei') {
 
 export function setLastCity(city) {
   localStorage.setItem(KEY.lastCity, city)
+}
+
+export function getFavoriteStop() {
+  return (localStorage.getItem(KEY.favStop) || '').trim()
+}
+
+export function setFavoriteStop(name) {
+  const v = String(name || '').trim()
+  if (!v) {
+    localStorage.removeItem(KEY.favStop)
+    return ''
+  }
+  localStorage.setItem(KEY.favStop, v)
+  return v
+}
+
+export function clearFavoriteStop() {
+  localStorage.removeItem(KEY.favStop)
 }

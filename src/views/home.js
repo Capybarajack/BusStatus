@@ -1,6 +1,16 @@
 import { el } from '../lib/dom'
-import { searchRoutes } from '../lib/api'
-import { getLastCity, setLastCity, loadFavorites, toggleFavorite, isFavorite } from '../lib/storage'
+import { searchRoutes, getEta } from '../lib/api'
+import {
+  getLastCity,
+  setLastCity,
+  loadFavorites,
+  toggleFavorite,
+  isFavorite,
+  getFavoriteStop,
+  setFavoriteStop,
+  clearFavoriteStop
+} from '../lib/storage'
+import { pickEtaToFavoriteStop } from '../lib/format'
 import { routeCard } from '../components/routeCard'
 import { createKeypad } from '../components/keypad'
 import { toast } from '../components/toast'
@@ -56,11 +66,16 @@ export function renderHome(root, { city }) {
     el('div', { class: 'ad-sub' }, '（這裡是廣告版位示意，可自行替換）')
   )
 
+  const favStopPanel = el('div', { class: 'favstop' })
+
   const sectionFav = el('div', { class: 'section' },
     el('div', { class: 'section-h' },
       el('div', { class: 'section-title' }, '最愛路線'),
-      el('div', { class: 'section-note' }, '一鍵開啟')
+      el('div', { class: 'section-note' },
+        el('button', { class: 'mini-btn', id: 'favRefresh' }, '更新最愛')
+      )
     ),
+    favStopPanel,
     el('div', { class: 'list', id: 'favList' })
   )
 
@@ -107,8 +122,13 @@ export function renderHome(root, { city }) {
 
   const input = app.querySelector('.search-input')
   const favList = app.querySelector('#favList')
+  const favRefreshBtn = app.querySelector('#favRefresh')
   const resList = app.querySelector('#resList')
   const resMeta = app.querySelector('#resMeta')
+
+  let favStop = getFavoriteStop()
+  const hintCache = new Map() // key -> { at, hint }
+  let favCooldownUntil = 0
 
   function openRoute(item) {
     const route = item?.RouteName?.Zh_tw || ''
@@ -116,27 +136,169 @@ export function renderHome(root, { city }) {
     location.hash = `#/route?city=${encodeURIComponent(c)}&route=${encodeURIComponent(route)}`
   }
 
+  function openFavStopSheet() {
+    const backdrop = el('div', { class: 'sheet-backdrop' })
+    const sheet = el('div', { class: 'sheet' })
+
+    const input = el('input', {
+      value: favStop,
+      placeholder: '例如：瑞光路站',
+      inputmode: 'text'
+    })
+
+    const close = () => {
+      backdrop.remove()
+      sheet.remove()
+    }
+
+    sheet.append(
+      el('h3', {}, '最愛站點'),
+      el('p', {}, '只能設定一個。設定後，首頁的「最愛路線」會顯示到站時間（省略方向以外資訊）。'),
+      el('div', { class: 'field' }, input),
+      el('div', { class: 'sheet-actions' },
+        el('button', { onclick: close }, '取消'),
+        el('button', {
+          class: 'danger',
+          onclick: () => {
+            clearFavoriteStop()
+            favStop = ''
+            hintCache.clear()
+            paintFavStopPanel()
+            paintFavorites()
+            close()
+            toast('已清除最愛站點', 'info')
+          }
+        }, '清除'),
+        el('button', {
+          class: 'primary',
+          onclick: () => {
+            favStop = setFavoriteStop(input.value)
+            hintCache.clear()
+            paintFavStopPanel()
+            paintFavorites()
+            close()
+            toast(favStop ? `已設定：${favStop}` : '未設定', 'info')
+          }
+        }, '儲存')
+      )
+    )
+
+    backdrop.addEventListener('click', close)
+    document.body.append(backdrop, sheet)
+    setTimeout(() => input.focus(), 50)
+  }
+
+  function paintFavStopPanel() {
+    favStopPanel.innerHTML = ''
+    const title = favStop ? `目前：${favStop}` : '尚未設定'
+    const sub = favStop
+      ? '首頁最愛路線會顯示「到最愛站點」的預估時間。'
+      : '設定一個站點後，最愛路線會預設顯示到站倒數。'
+
+    favStopPanel.append(
+      el('div', { class: 'favstop-row' },
+        el('div', {},
+          el('div', { class: 'favstop-title' }, `最愛站點 · ${title}`),
+          el('div', { class: 'favstop-sub' }, sub)
+        ),
+        el('div', { class: 'favstop-actions' },
+          el('button', { class: 'favstop-btn', onclick: openFavStopSheet }, favStop ? '修改' : '設定')
+        )
+      )
+    )
+  }
+
+  async function updateFavHints(favs, { force = false } = {}) {
+    if (!favStop) return
+    if (!Array.isArray(favs) || !favs.length) return
+
+    if (Date.now() < favCooldownUntil) return
+
+    const keyFor = (it) => `${it?.City || city}:${it?.RouteUID || it?.RouteName?.Zh_tw}:${favStop}`
+
+    const tasks = favs.map((it) => async () => {
+      const route = it?.RouteName?.Zh_tw || ''
+      if (!route) return
+
+      const k = keyFor(it)
+      const cached = hintCache.get(k)
+      if (!force && cached && Date.now() - cached.at < 30_000) {
+        applyHintToCard(it, cached.hint)
+        return
+      }
+
+      try {
+        const rows = await getEta({ city: it?.City || city, route })
+        const hint = pickEtaToFavoriteStop(rows, favStop)
+        if (hint) {
+          hintCache.set(k, { at: Date.now(), hint })
+          applyHintToCard(it, hint)
+        }
+      } catch (e) {
+        if (Number(e?.status) === 429) {
+          const ra = Number(e?.retryAfter || 12) || 12
+          favCooldownUntil = Date.now() + ra * 1000
+          toast(`TDX 查詢受限：${ra}s 後再試`, 'warn')
+          applyHintToCard(it, { text: `${favStop} · 受限`, tone: 'muted' })
+          return
+        }
+        applyHintToCard(it, { text: `${favStop} · 失敗`, tone: 'muted' })
+      }
+    })
+
+    // concurrency=2
+    const pool = 2
+    let idx = 0
+    const runWorker = async () => {
+      while (idx < tasks.length) {
+        const i = idx++
+        await tasks[i]()
+      }
+    }
+
+    await Promise.all(Array.from({ length: pool }, runWorker))
+  }
+
+  function applyHintToCard(item, hint) {
+    const id = item?.RouteUID || `${item?.City}:${item?.RouteName?.Zh_tw}`
+    const node = favList.querySelector(`[data-fav-id="${CSS.escape(id)}"]`)
+    if (!node) return
+    const hn = node.querySelector('.route-hint')
+    if (!hn) return
+    hn.textContent = hint?.text || ''
+    hn.className = `route-hint route-hint-${hint?.tone || 'muted'}`
+  }
+
+  let lastFavs = []
   function paintFavorites() {
     const favs = loadFavorites().filter((f) => (f?.City || '') === city)
+    lastFavs = favs.slice(0, 12)
+
     favList.innerHTML = ''
     if (!favs.length) {
       favList.append(el('div', { class: 'empty' }, '還沒有最愛路線，點右側星星收藏。'))
       return
     }
-    for (const item of favs.slice(0, 12)) {
-      favList.append(
-        routeCard({
-          item,
-          favorite: true,
-          onToggleFav: (it) => {
-            toggleFavorite(it)
-            paintFavorites()
-            paintResults(lastResults)
-          },
-          onOpen: openRoute
-        })
-      )
+
+    for (const item of lastFavs) {
+      const id = item?.RouteUID || `${item?.City}:${item?.RouteName?.Zh_tw}`
+      const card = routeCard({
+        item,
+        favorite: true,
+        hint: favStop ? { text: `${favStop} · 讀取中…`, tone: 'muted' } : null,
+        onToggleFav: (it) => {
+          toggleFavorite(it)
+          paintFavorites()
+          paintResults(lastResults)
+        },
+        onOpen: openRoute
+      })
+      card.dataset.favId = id
+      favList.append(card)
     }
+
+    // Default show ETA-to-fav-stop for each favorite route
+    updateFavHints(lastFavs)
   }
 
   let lastResults = []
@@ -221,6 +383,14 @@ export function renderHome(root, { city }) {
 
   input.addEventListener('input', kickSearch)
 
+  favRefreshBtn?.addEventListener('click', () => {
+    if (!favStop) return toast('請先設定最愛站點', 'info')
+    toast('更新最愛路線到站時間…', 'info')
+    updateFavHints(lastFavs, { force: true })
+  })
+
+  paintFavStopPanel()
   paintFavorites()
   paintResults([])
 }
+

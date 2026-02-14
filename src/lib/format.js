@@ -27,6 +27,53 @@ export function stopStatusLabel(code) {
   return null
 }
 
+function normStopName(s) {
+  return String(s || '')
+    .replace(/[\s　]/g, '')
+    .replace(/[（(].*?[）)]/g, '')
+    .replace(/站$/g, '')
+    .trim()
+}
+
+export function pickEtaToFavoriteStop(etaRows, favoriteStopName) {
+  const fav = normStopName(favoriteStopName)
+  if (!fav) return null
+
+  const rows = Array.isArray(etaRows) ? etaRows : []
+
+  let matches = rows.filter((r) => normStopName(r?.StopName?.Zh_tw) === fav)
+  if (!matches.length) {
+    matches = rows.filter((r) => {
+      const n = normStopName(r?.StopName?.Zh_tw)
+      return n && (n.includes(fav) || fav.includes(n))
+    })
+  }
+  if (!matches.length) return { text: `${favoriteStopName} · 無此站`, tone: 'muted' }
+
+  // Prefer normal rows with EstimateTime.
+  const normal = matches
+    .filter((r) => Number(r?.StopStatus) === 0 && r?.EstimateTime !== null && r?.EstimateTime !== undefined)
+    .map((r) => ({
+      dir: Number(r?.Direction ?? 0),
+      sec: Number(r?.EstimateTime)
+    }))
+    .filter((x) => Number.isFinite(x.sec))
+
+  if (normal.length) {
+    normal.sort((a, b) => a.sec - b.sec)
+    const best = normal[0]
+    const m = Math.max(0, Math.round(best.sec / 60))
+    const dirLabel = best.dir === 1 ? '返' : '去'
+    const mm = m <= 0 ? '進站' : `${m} 分`
+    const tone = m <= 3 ? 'hot' : m <= 8 ? 'warm' : 'cool'
+    return { text: `${favoriteStopName} · ${dirLabel} ${mm}`, tone }
+  }
+
+  // Otherwise show a status label if any.
+  const st = stopStatusLabel(matches[0]?.StopStatus)
+  return { text: `${favoriteStopName} · ${st || '—'}`, tone: 'muted' }
+}
+
 export function fmtClock(ts = Date.now()) {
   const d = new Date(ts)
   const hh = String(d.getHours()).padStart(2, '0')
