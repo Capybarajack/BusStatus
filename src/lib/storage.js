@@ -2,7 +2,8 @@ const KEY = {
   fav: 'busstatus:favorites:v1',
   lastCity: 'busstatus:lastCity:v1',
   favStop: 'busstatus:favStop:v1',
-  favDir: 'busstatus:favDir:v1'
+  favDir: 'busstatus:favDir:v1',
+  lastQueryByCity: 'busstatus:lastQueryByCity:v1'
 }
 
 function baseId(routeItem) {
@@ -146,4 +147,36 @@ export function setFavoriteDirection(dir) {
   const d = dir === 1 ? '1' : '0'
   localStorage.setItem(KEY.favDir, d)
   return Number(d)
+}
+
+export function getLastQuery(city) {
+  try {
+    const raw = localStorage.getItem(KEY.lastQueryByCity)
+    const obj = JSON.parse(raw || '{}')
+    return String(obj?.[city] || '')
+  } catch {
+    return ''
+  }
+}
+
+export function setLastQuery(city, q) {
+  try {
+    const raw = localStorage.getItem(KEY.lastQueryByCity)
+    const obj = JSON.parse(raw || '{}')
+    obj[city] = String(q || '').slice(0, 32)
+    localStorage.setItem(KEY.lastQueryByCity, JSON.stringify(obj))
+  } catch {
+    // ignore
+  }
+}
+
+export function clearLastQuery(city) {
+  try {
+    const raw = localStorage.getItem(KEY.lastQueryByCity)
+    const obj = JSON.parse(raw || '{}')
+    delete obj[city]
+    localStorage.setItem(KEY.lastQueryByCity, JSON.stringify(obj))
+  } catch {
+    // ignore
+  }
 }

@@ -11,7 +11,10 @@ import {
   setFavoriteStop,
   clearFavoriteStop,
   getFavoriteDirection,
-  setFavoriteDirection
+  setFavoriteDirection,
+  getLastQuery,
+  setLastQuery,
+  clearLastQuery
 } from '../lib/storage'
 import { pickEtaToFavoriteStop } from '../lib/format'
 import { routeCard } from '../components/routeCard'
@@ -109,6 +112,7 @@ export function renderHome(root, { city }) {
     },
     onReset: () => {
       input.value = ''
+      clearLastQuery(city)
       input.focus()
       kickSearch()
     },
@@ -130,6 +134,7 @@ export function renderHome(root, { city }) {
   window.addEventListener('resize', syncKb, { passive: true })
 
   const input = app.querySelector('.search-input')
+  input.value = getLastQuery(city)
   const favList = app.querySelector('#favList')
   const favRefreshBtn = app.querySelector('#favRefresh')
   const favDirSeg = app.querySelector('#favDirSeg')
@@ -435,6 +440,7 @@ export function renderHome(root, { city }) {
 
   function kickSearch() {
     clearTimeout(timer)
+    setLastQuery(city, input.value)
     // Slightly longer debounce to reduce API hits while typing.
     timer = setTimeout(doSearch, 420)
   }
@@ -458,6 +464,12 @@ export function renderHome(root, { city }) {
   paintDirSeg()
   paintFavStopPanel()
   paintFavorites()
-  paintResults([])
+
+  if (input.value.trim()) {
+    // Restore previous search conditions when returning to Home.
+    kickSearch()
+  } else {
+    paintResults([])
+  }
 }
 
