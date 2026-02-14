@@ -1,7 +1,7 @@
 import { el } from '../lib/dom'
 import { getEta } from '../lib/api'
 import { etaBadge, stopStatusLabel, fmtClock } from '../lib/format'
-import { getFavoriteStop, setFavoriteStop } from '../lib/storage'
+import { getFavoriteStop, setFavoriteStop, clearFavoriteStop } from '../lib/storage'
 import { toast } from '../components/toast'
 
 export function renderRoute(root, { city, route }) {
@@ -82,19 +82,36 @@ export function renderRoute(root, { city, route }) {
       const badge = el('div', { class: `eta eta-${b.tone}` }, b.text)
 
       const isFav = favCanon && canon(stopName) === favCanon
-      const favBadge = isFav ? el('span', { class: 'favStopBadge', title: '最愛站點' }, '★') : null
+
+      const pinBtn = el('button', {
+        class: `favSetBtn ${isFav ? 'favSetBtn-on' : ''}`,
+        title: isFav ? '取消最愛站點' : '設為最愛站點',
+        onclick: (e) => {
+          e.stopPropagation()
+          if (!stopName || stopName === '—') return
+          if (isFav) {
+            clearFavoriteStop()
+            favStop = ''
+            toast('已取消最愛站點', 'info')
+          } else {
+            favStop = setFavoriteStop(stopName)
+            toast(`已設為最愛站點：${favStop}`, 'info')
+          }
+          paint()
+        }
+      }, '★')
 
       const row = el(
         'div',
         {
-          class: `stopRow reveal ${isFav ? 'stopRow-fav' : ''}`,
-          role: 'button',
-          tabindex: '0',
-          title: '點一下設為最愛站點'
+          class: `stopRow reveal ${isFav ? 'stopRow-fav' : ''}`
         },
         el('div', { class: 'stopLeft' }, badge),
         el('div', { class: 'stopMid' },
-          el('div', { class: 'stopName' }, stopName, favBadge),
+          el('div', { class: 'stopTop' },
+            el('div', { class: 'stopName' }, stopName),
+            pinBtn
+          ),
           el(
             'div',
             { class: 'stopMeta' },
@@ -110,18 +127,6 @@ export function renderRoute(root, { city, route }) {
           i === sorted.length - 1 ? el('div', { class: 'tail tail-end' }) : el('div', { class: 'tail' })
         )
       )
-
-      const setFav = () => {
-        if (!stopName || stopName === '—') return
-        favStop = setFavoriteStop(stopName)
-        toast(`已設為最愛站點：${favStop}`, 'info')
-        paint() // re-render to show ★
-      }
-
-      row.addEventListener('click', setFav)
-      row.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') setFav()
-      })
 
       row.style.animationDelay = `${Math.min(260, i * 18)}ms`
       list.append(row)

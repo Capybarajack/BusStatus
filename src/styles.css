@@ -397,24 +397,32 @@ body::before{
   color: var(--ink);
   box-shadow: var(--shadow2);
   border: 1px solid rgba(255,255,255,.6);
-  cursor: pointer;
 }
 
-.stopRow:active{transform: translateY(1px)}
 .stopRow-fav{outline: 2px solid rgba(255,138,0,.32)}
 
-.stopName{font-weight:800; letter-spacing:.01em; display:flex; align-items:center; gap:8px}
+.stopTop{display:flex; align-items:center; justify-content:space-between; gap:10px}
+.stopName{font-weight:800; letter-spacing:.01em; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 
-.favStopBadge{
-  display:inline-grid;
-  place-items:center;
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  background: rgba(255,193,7,.18);
-  border: 1px solid rgba(255,193,7,.32);
+.favSetBtn{
+  width: 36px;
+  height: 36px;
+  border-radius: 14px;
+  border: 1px solid rgba(15,30,70,.12);
+  background: rgba(15,30,70,.06);
+  color: rgba(15,30,70,.38);
+  font-size: 16px;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.favSetBtn:active{transform: translateY(1px)}
+
+.favSetBtn-on{
+  background: rgba(255,193,7,.15);
+  border-color: rgba(255,193,7,.35);
   color: #ff8a00;
-  font-size: 13px;
+  text-shadow: 0 6px 18px rgba(255,138,0,.18);
 }
 .stopMeta{margin-top:5px; font-size:11px; color:#2c3550; opacity:.78}
 
