@@ -22,6 +22,8 @@ export function renderRoute(root, { city, route, dir: initialDir }) {
 
   const header = el('div', { class: 'routeHeader' }, back, title, info)
 
+  let dir = initialDir === '1' ? 1 : 0
+
   const tabs = el('div', { class: 'tabs' },
     el('button', { class: `tab ${dir === 0 ? 'tab-on' : ''}`, 'data-dir': '0' }, '去程'),
     el('button', { class: `tab ${dir === 1 ? 'tab-on' : ''}`, 'data-dir': '1' }, '返程')
@@ -38,7 +40,6 @@ export function renderRoute(root, { city, route, dir: initialDir }) {
   shell.append(app)
   root.append(shell)
 
-  let dir = initialDir === '1' ? 1 : 0
   let lastData = []
   let favStop = getFavoriteStop()
 
