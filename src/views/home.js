@@ -8,8 +8,10 @@ import {
   toggleFavoriteBoth,
   isFavorite,
   getFavoriteStop,
-  setFavoriteStop,
-  clearFavoriteStop,
+  getFavoriteStops,
+  setPrimaryFavoriteStop,
+  toggleFavoriteStop,
+  clearFavoriteStops,
   getFavoriteDirection,
   setFavoriteDirection,
   getLastQuery,
@@ -141,6 +143,7 @@ export function renderHome(root, { city }) {
   const resList = app.querySelector('#resList')
   const resMeta = app.querySelector('#resMeta')
 
+  let favStops = getFavoriteStops()
   let favStop = getFavoriteStop()
   let favDir = getFavoriteDirection(0)
   const hintCache = new Map() // key -> { at, hint }
@@ -166,8 +169,8 @@ export function renderHome(root, { city }) {
     const sheet = el('div', { class: 'sheet' })
 
     const input = el('input', {
-      value: favStop,
-      placeholder: '例如：瑞光路站',
+      value: '',
+      placeholder: '新增站點（或從站牌頁點 ★）',
       inputmode: 'text'
     })
 
@@ -176,58 +179,130 @@ export function renderHome(root, { city }) {
       sheet.remove()
     }
 
+    const listHost = el('div', { class: 'chips' })
+
+    const repaint = () => {
+      favStops = getFavoriteStops()
+      favStop = getFavoriteStop()
+
+      listHost.innerHTML = ''
+      if (!favStops.length) {
+        listHost.append(el('div', { class: 'chip chip-empty' }, '尚未設定'))
+        return
+      }
+      favStops.forEach((s) => {
+        const on = s === favStop
+        const chip = el('div', { class: `chip ${on ? 'chip-on' : ''}` },
+          el('button', {
+            class: 'chip-btn',
+            onclick: () => {
+              setPrimaryFavoriteStop(s)
+              hintCache.clear()
+              paintFavStopPanel()
+              paintFavorites()
+              repaint()
+              toast(`已切換顯示：${s}`, 'info')
+            }
+          }, s),
+          el('button', {
+            class: 'chip-x',
+            title: '移除',
+            onclick: () => {
+              toggleFavoriteStop(s)
+              hintCache.clear()
+              paintFavStopPanel()
+              paintFavorites()
+              repaint()
+            }
+          }, '×')
+        )
+        listHost.append(chip)
+      })
+    }
+
     sheet.append(
-      el('h3', {}, '最愛站點'),
-      el('p', {}, '只能設定一個。設定後，首頁的「最愛路線」會顯示到站時間（省略方向以外資訊）。'),
+      el('h3', {}, '最愛站點（最多 3 個）'),
+      el('p', {}, '首頁的最愛路線預設顯示「第一個站點」的到站時間；你可以在這裡點站名切換。'),
+      listHost,
       el('div', { class: 'field' }, input),
       el('div', { class: 'sheet-actions' },
-        el('button', { onclick: close }, '取消'),
+        el('button', { onclick: close }, '關閉'),
         el('button', {
           class: 'danger',
           onclick: () => {
-            clearFavoriteStop()
-            favStop = ''
+            clearFavoriteStops()
             hintCache.clear()
             paintFavStopPanel()
             paintFavorites()
-            close()
-            toast('已清除最愛站點', 'info')
+            repaint()
+            toast('已清除全部最愛站點', 'info')
           }
-        }, '清除'),
+        }, '清除全部'),
         el('button', {
           class: 'primary',
           onclick: () => {
-            favStop = setFavoriteStop(input.value)
+            const name = input.value.trim()
+            if (!name) return
+            const before = getFavoriteStops()
+            const after = toggleFavoriteStop(name)
+            if (before.length === 3 && after.length === 3 && !before.includes(name)) {
+              toast('最愛站點最多 3 個', 'warn')
+              return
+            }
+            // make it primary
+            setPrimaryFavoriteStop(name)
+            input.value = ''
             hintCache.clear()
             paintFavStopPanel()
             paintFavorites()
-            close()
-            toast(favStop ? `已設定：${favStop}` : '未設定', 'info')
+            repaint()
+            toast(`已加入：${name}`, 'info')
           }
-        }, '儲存')
+        }, '新增')
       )
     )
 
+    repaint()
     backdrop.addEventListener('click', close)
     document.body.append(backdrop, sheet)
     setTimeout(() => input.focus(), 50)
   }
 
   function paintFavStopPanel() {
+    favStops = getFavoriteStops()
+    favStop = getFavoriteStop()
+
     favStopPanel.innerHTML = ''
-    const title = favStop ? `目前：${favStop}` : '尚未設定'
-    const sub = favStop
-      ? '首頁最愛路線會顯示「到最愛站點」的預估時間。'
-      : '設定一個站點後，最愛路線會預設顯示到站倒數。'
+    const title = favStops.length ? `已設定 ${favStops.length} 個` : '尚未設定'
+    const sub = favStops.length
+      ? '首頁最愛路線預設顯示第一個站點（可點站名切換）。'
+      : '在站牌頁點 ★ 收藏站點（最多 3 個）。'
+
+    const chips = el('div', { class: 'chips' },
+      ...(favStops.length
+        ? favStops.map((s) =>
+            el('button', {
+              class: `chip-btn ${s === favStop ? 'chip-btn-on' : ''}`,
+              onclick: () => {
+                setPrimaryFavoriteStop(s)
+                hintCache.clear()
+                paintFavStopPanel()
+                paintFavorites()
+              }
+            }, s)
+          )
+        : [el('div', { class: 'chip chip-empty' }, '尚未設定')])
+    )
 
     favStopPanel.append(
       el('div', { class: 'favstop-row' },
         el('div', {},
           el('div', { class: 'favstop-title' }, `最愛站點 · ${title}`),
-          el('div', { class: 'favstop-sub' }, sub)
+          el('div', { class: 'favstop-sub' }, sub),
+          chips
         ),
         el('div', { class: 'favstop-actions' },
-          el('button', { class: 'favstop-btn', onclick: openFavStopSheet }, favStop ? '修改' : '設定')
+          el('button', { class: 'favstop-btn', onclick: openFavStopSheet }, '管理')
         )
       )
     )

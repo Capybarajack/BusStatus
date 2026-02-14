@@ -1,7 +1,7 @@
 import { el } from '../lib/dom'
 import { getEta } from '../lib/api'
 import { etaBadge, stopStatusLabel, fmtClock } from '../lib/format'
-import { getFavoriteStop, setFavoriteStop, clearFavoriteStop } from '../lib/storage'
+import { getFavoriteStops, toggleFavoriteStop } from '../lib/storage'
 import { toast } from '../components/toast'
 
 export function renderRoute(root, { city, route, dir: initialDir }) {
@@ -41,7 +41,7 @@ export function renderRoute(root, { city, route, dir: initialDir }) {
   root.append(shell)
 
   let lastData = []
-  let favStop = getFavoriteStop()
+  let favStops = getFavoriteStops()
 
   const canon = (s) =>
     String(s || '')
@@ -73,7 +73,7 @@ export function renderRoute(root, { city, route, dir: initialDir }) {
       return
     }
 
-    const favCanon = canon(favStop)
+    const favSet = new Set((favStops || []).map(canon))
 
     sorted.forEach((r, i) => {
       const stopName = r?.StopName?.Zh_tw || '—'
@@ -82,22 +82,25 @@ export function renderRoute(root, { city, route, dir: initialDir }) {
 
       const badge = el('div', { class: `eta eta-${b.tone}` }, b.text)
 
-      const isFav = favCanon && canon(stopName) === favCanon
+      const isFav = favSet.has(canon(stopName))
 
       const pinBtn = el('button', {
         class: `favSetBtn ${isFav ? 'favSetBtn-on' : ''}`,
-        title: isFav ? '取消最愛站點' : '設為最愛站點',
+        title: isFav ? '取消最愛站點' : '加入最愛站點（最多3個）',
         onclick: (e) => {
           e.stopPropagation()
           if (!stopName || stopName === '—') return
-          if (isFav) {
-            clearFavoriteStop()
-            favStop = ''
-            toast('已取消最愛站點', 'info')
+
+          const before = getFavoriteStops()
+          const after = toggleFavoriteStop(stopName)
+          favStops = after
+
+          if (before.length === 3 && after.length === 3 && !before.includes(stopName)) {
+            toast('最愛站點最多 3 個', 'warn')
           } else {
-            favStop = setFavoriteStop(stopName)
-            toast(`已設為最愛站點：${favStop}`, 'info')
+            toast(isFav ? '已移除最愛站點' : `已加入：${stopName}`, 'info')
           }
+
           paint()
         }
       }, '★')

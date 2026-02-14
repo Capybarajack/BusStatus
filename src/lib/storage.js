@@ -1,7 +1,10 @@
 const KEY = {
   fav: 'busstatus:favorites:v1',
   lastCity: 'busstatus:lastCity:v1',
+  // v1 single stop (legacy)
   favStop: 'busstatus:favStop:v1',
+  // v2 up to 3 stops (new)
+  favStops: 'busstatus:favStops:v2',
   favDir: 'busstatus:favDir:v1',
   lastQueryByCity: 'busstatus:lastQueryByCity:v1'
 }
@@ -120,22 +123,95 @@ export function setLastCity(city) {
   localStorage.setItem(KEY.lastCity, city)
 }
 
+function uniqStops(list) {
+  const seen = new Set()
+  const out = []
+  for (const s of Array.isArray(list) ? list : []) {
+    const v = String(s || '').trim()
+    if (!v) continue
+    const k = v
+    if (seen.has(k)) continue
+    seen.add(k)
+    out.push(v)
+  }
+  return out
+}
+
+export function getFavoriteStops() {
+  // migrate legacy single-stop -> v2 list
+  const legacy = (localStorage.getItem(KEY.favStop) || '').trim()
+
+  try {
+    const raw = localStorage.getItem(KEY.favStops)
+    const arr = JSON.parse(raw || '[]')
+    const list = uniqStops(arr)
+
+    if (!list.length && legacy) {
+      const next = [legacy]
+      localStorage.setItem(KEY.favStops, JSON.stringify(next))
+      return next
+    }
+
+    return list.slice(0, 3)
+  } catch {
+    if (legacy) return [legacy]
+    return []
+  }
+}
+
+export function setFavoriteStops(list) {
+  const out = uniqStops(list).slice(0, 3)
+  localStorage.setItem(KEY.favStops, JSON.stringify(out))
+  return out
+}
+
+export function setPrimaryFavoriteStop(name) {
+  const v = String(name || '').trim()
+  if (!v) return ''
+  const list = getFavoriteStops().filter((x) => x !== v)
+  const out = [v, ...list].slice(0, 3)
+  setFavoriteStops(out)
+  return out[0] || ''
+}
+
+export function toggleFavoriteStop(name) {
+  const v = String(name || '').trim()
+  if (!v) return getFavoriteStops()
+
+  const list = getFavoriteStops()
+  const idx = list.findIndex((x) => x === v)
+
+  if (idx >= 0) {
+    list.splice(idx, 1)
+    return setFavoriteStops(list)
+  }
+
+  if (list.length >= 3) {
+    // keep unchanged
+    return list
+  }
+
+  // Add as primary (most recent)
+  const out = [v, ...list].slice(0, 3)
+  return setFavoriteStops(out)
+}
+
+export function clearFavoriteStops() {
+  localStorage.removeItem(KEY.favStops)
+  localStorage.removeItem(KEY.favStop)
+}
+
+// Backward compatible names used by current UI
 export function getFavoriteStop() {
-  return (localStorage.getItem(KEY.favStop) || '').trim()
+  return getFavoriteStops()[0] || ''
 }
 
 export function setFavoriteStop(name) {
-  const v = String(name || '').trim()
-  if (!v) {
-    localStorage.removeItem(KEY.favStop)
-    return ''
-  }
-  localStorage.setItem(KEY.favStop, v)
-  return v
+  return setPrimaryFavoriteStop(name)
 }
 
 export function clearFavoriteStop() {
-  localStorage.removeItem(KEY.favStop)
+  clearFavoriteStops()
 }
 
 export function getFavoriteDirection(defaultDir = 0) {

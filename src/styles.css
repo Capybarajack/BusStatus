@@ -194,6 +194,35 @@ body::before{
 .favstop-btn{border:1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.14); color: rgba(255,255,255,.86); border-radius: 14px; padding: 10px 12px; font-weight:900}
 .favstop-btn-danger{background: rgba(255,72,72,.14); border-color: rgba(255,72,72,.24)}
 
+.chips{margin-top:10px; display:flex; flex-wrap:wrap; gap:8px}
+.chip-empty{opacity:.7}
+
+.chip-btn{
+  border: 1px solid rgba(255,255,255,.18);
+  background: rgba(0,0,0,.12);
+  color: rgba(255,255,255,.86);
+  border-radius: 999px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.chip-btn-on{background: rgba(255,193,7,.18); border-color: rgba(255,193,7,.28)}
+
+/* sheet chips */
+.chip{display:flex; align-items:center; gap:8px}
+.chip-on .chip-btn{background: rgba(255,193,7,.18); border-color: rgba(255,193,7,.28)}
+
+.chip-x{
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(15,30,70,.16);
+  background: rgba(15,30,70,.06);
+  color: rgba(15,30,70,.55);
+  font-weight: 900;
+}
+
 .sheet-backdrop{position:fixed; inset:0; background: rgba(0,0,0,.55); backdrop-filter: blur(8px); z-index:60}
 .sheet{position:fixed; left:0; right:0; bottom:0; z-index:61; padding: 14px 14px calc(14px + var(--safeBottom)); border-radius: 22px 22px 0 0; background: rgba(255,255,255,.92); color: var(--ink); box-shadow: var(--shadow)}
 .sheet h3{margin:0; font-family: var(--font-display); font-size:22px}
