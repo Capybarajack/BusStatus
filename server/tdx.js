@@ -72,7 +72,13 @@ export async function tdxGet(apiPath, query = {}) {
 
   if (!res.ok) {
     const text = await res.text().catch(() => '')
-    throw new Error(`TDX API error: ${res.status} ${res.statusText} ${text}`)
+    const retryAfter = res.headers.get('retry-after')
+
+    // Preserve HTTP code so the frontend can react (esp. 429).
+    const e = new Error(`TDX API error: ${res.status} ${res.statusText} ${text}`)
+    e.status = res.status
+    if (retryAfter) e.retryAfter = retryAfter
+    throw e
   }
 
   return res.json()

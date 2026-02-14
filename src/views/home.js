@@ -166,9 +166,17 @@ export function renderHome(root, { city }) {
   }
 
   let timer
+  let cooldownUntil = 0
+
   async function doSearch() {
     const q = input.value.trim()
     if (!q) return paintResults([])
+
+    // Client-side cooldown after a rate-limit hit.
+    if (Date.now() < cooldownUntil) {
+      resMeta.textContent = '請稍候…（避免過度查詢）'
+      return
+    }
 
     resMeta.textContent = '搜尋中…'
     resList.innerHTML = ''
@@ -178,17 +186,29 @@ export function renderHome(root, { city }) {
       const out = await searchRoutes({ city, q })
       paintResults(out)
     } catch (e) {
-      resMeta.textContent = '搜尋失敗'
+      const msg = String(e?.message || e)
+      const is429 = msg.includes('429') || msg.toLowerCase().includes('rate limit')
+
+      resMeta.textContent = is429 ? '查詢太頻繁（429）' : '搜尋失敗'
       resList.innerHTML = ''
-      resList.append(el('div', { class: 'empty' }, 'API 連線失敗：請確認後端已啟動與金鑰正確。'))
-      toast('API 連線失敗', 'warn')
+
+      if (is429) {
+        cooldownUntil = Date.now() + 12_000
+        resList.append(el('div', { class: 'empty' }, 'TDX 目前限制查詢頻率：請等 10 秒再試，或減少連續輸入次數。'))
+        toast('查詢太頻繁：已暫停 10 秒', 'warn')
+      } else {
+        resList.append(el('div', { class: 'empty' }, 'API 連線失敗：請確認後端已啟動與金鑰正確。'))
+        toast('API 連線失敗', 'warn')
+      }
+
       console.error(e)
     }
   }
 
   function kickSearch() {
     clearTimeout(timer)
-    timer = setTimeout(doSearch, 220)
+    // Slightly longer debounce to reduce API hits while typing.
+    timer = setTimeout(doSearch, 420)
   }
 
   input.addEventListener('input', kickSearch)

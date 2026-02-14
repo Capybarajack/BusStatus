@@ -1,7 +1,14 @@
 import express from 'express'
 import { tdxGet } from './tdx.js'
+import { createCache } from './cache.js'
 
 export const apiRouter = express.Router()
+
+// Cache results to reduce TDX rate-limit hits.
+// - routes search: 60s
+// - eta: 8s
+// - realtime: 8s
+const cache = createCache({ max: 300, defaultTtlMs: 30_000 })
 
 apiRouter.get('/health', (_req, res) => {
   res.json({ ok: true })
@@ -22,46 +29,70 @@ apiRouter.get('/routes', async (req, res) => {
     const q = normalizeQ(req.query.q)
     if (!q) return res.json([])
 
-    // Try server-side filter first.
-    const filterContains = `contains(RouteName/Zh_tw,'${q.replace(/'/g, "''")}')`
-
-    let data
-    try {
-      data = await tdxGet(`/v2/Bus/Route/City/${encodeURIComponent(city)}`, {
-        $top: 60,
-        $format: 'JSON',
-        $filter: filterContains
-      })
-
-      // If filter is unsupported, TDX may return error object; ensure array.
-      if (!Array.isArray(data)) throw new Error('Filter not supported')
-    } catch {
-      // Fallback: fetch a larger page and filter on the server.
-      const raw = await tdxGet(`/v2/Bus/Route/City/${encodeURIComponent(city)}`, {
-        $top: 200,
-        $format: 'JSON'
-      })
-
-      const qq = q.toLowerCase()
-      data = (Array.isArray(raw) ? raw : []).filter((r) => {
-        const name = r?.RouteName?.Zh_tw || ''
-        return String(name).toLowerCase().includes(qq)
-      })
-      data = data.slice(0, 80)
+    // Basic server-side throttling (protect TDX + your key).
+    // If a client hammers, force a short cooldown.
+    const now = Date.now()
+    const ip = req.ip || 'unknown'
+    apiRouter._lastHit = apiRouter._lastHit || new Map()
+    const last = apiRouter._lastHit.get(ip) || 0
+    apiRouter._lastHit.set(ip, now)
+    if (now - last < 650) {
+      return res.status(429).json({ error: 'RATE_LIMIT_LOCAL', message: 'Too many searches. Slow down a bit.' })
     }
 
-    const out = (Array.isArray(data) ? data : []).map((r) => ({
-      RouteUID: r.RouteUID,
-      RouteID: r.RouteID,
-      RouteName: r.RouteName,
-      DepartureStopNameZh: r.DepartureStopNameZh,
-      DestinationStopNameZh: r.DestinationStopNameZh,
-      City: city
-    }))
+    const cacheKey = `routes:${city}:${q}`
+
+    const out = await cache.wrap(
+      cacheKey,
+      async () => {
+        // Try server-side filter first.
+        const filterContains = `contains(RouteName/Zh_tw,'${q.replace(/'/g, "''")}')`
+
+        let data
+        try {
+          data = await tdxGet(`/v2/Bus/Route/City/${encodeURIComponent(city)}`, {
+            $top: 60,
+            $format: 'JSON',
+            $filter: filterContains
+          })
+
+          // If filter is unsupported, TDX may return error object; ensure array.
+          if (!Array.isArray(data)) throw new Error('Filter not supported')
+        } catch {
+          // Fallback: fetch a larger page and filter on the server.
+          const raw = await tdxGet(`/v2/Bus/Route/City/${encodeURIComponent(city)}`, {
+            $top: 200,
+            $format: 'JSON'
+          })
+
+          const qq = q.toLowerCase()
+          data = (Array.isArray(raw) ? raw : []).filter((r) => {
+            const name = r?.RouteName?.Zh_tw || ''
+            return String(name).toLowerCase().includes(qq)
+          })
+          data = data.slice(0, 80)
+        }
+
+        return (Array.isArray(data) ? data : []).map((r) => ({
+          RouteUID: r.RouteUID,
+          RouteID: r.RouteID,
+          RouteName: r.RouteName,
+          DepartureStopNameZh: r.DepartureStopNameZh,
+          DestinationStopNameZh: r.DestinationStopNameZh,
+          City: city
+        }))
+      },
+      60_000
+    )
 
     res.json(out)
   } catch (err) {
-    res.status(500).json({ error: String(err?.message || err) })
+    const status = err?.status === 429 ? 429 : 500
+    res.status(status).json({
+      error: String(err?.message || err),
+      status,
+      retryAfter: err?.retryAfter || null
+    })
   }
 })
 
@@ -71,16 +102,27 @@ apiRouter.get('/eta', async (req, res) => {
     const route = normalizeQ(req.query.route)
     if (!route) return res.status(400).json({ error: 'Missing route' })
 
-    const data = await tdxGet(
-      `/v2/Bus/EstimatedTimeOfArrival/City/${encodeURIComponent(city)}/${encodeURIComponent(route)}`,
-      {
-        $format: 'JSON'
-      }
+    const cacheKey = `eta:${city}:${route}`
+    const data = await cache.wrap(
+      cacheKey,
+      () =>
+        tdxGet(
+          `/v2/Bus/EstimatedTimeOfArrival/City/${encodeURIComponent(city)}/${encodeURIComponent(route)}`,
+          {
+            $format: 'JSON'
+          }
+        ),
+      8_000
     )
 
     res.json(data)
   } catch (err) {
-    res.status(500).json({ error: String(err?.message || err) })
+    const status = err?.status === 429 ? 429 : 500
+    res.status(status).json({
+      error: String(err?.message || err),
+      status,
+      retryAfter: err?.retryAfter || null
+    })
   }
 })
 
@@ -90,19 +132,32 @@ apiRouter.get('/realtime', async (req, res) => {
     const route = normalizeQ(req.query.route)
     if (!route) return res.status(400).json({ error: 'Missing route' })
 
-    const [a1, a2] = await Promise.all([
-      tdxGet(
-        `/v2/Bus/RealTimeByFrequency/City/${encodeURIComponent(city)}/${encodeURIComponent(route)}`,
-        { $format: 'JSON' }
-      ).catch(() => []),
-      tdxGet(
-        `/v2/Bus/RealTimeNearStop/City/${encodeURIComponent(city)}/${encodeURIComponent(route)}`,
-        { $format: 'JSON' }
-      ).catch(() => [])
-    ])
+    const cacheKey = `rt:${city}:${route}`
+    const data = await cache.wrap(
+      cacheKey,
+      async () => {
+        const [a1, a2] = await Promise.all([
+          tdxGet(
+            `/v2/Bus/RealTimeByFrequency/City/${encodeURIComponent(city)}/${encodeURIComponent(route)}`,
+            { $format: 'JSON' }
+          ).catch(() => []),
+          tdxGet(
+            `/v2/Bus/RealTimeNearStop/City/${encodeURIComponent(city)}/${encodeURIComponent(route)}`,
+            { $format: 'JSON' }
+          ).catch(() => [])
+        ])
+        return { a1, a2 }
+      },
+      8_000
+    )
 
-    res.json({ a1, a2 })
+    res.json(data)
   } catch (err) {
-    res.status(500).json({ error: String(err?.message || err) })
+    const status = err?.status === 429 ? 429 : 500
+    res.status(status).json({
+      error: String(err?.message || err),
+      status,
+      retryAfter: err?.retryAfter || null
+    })
   }
 })
