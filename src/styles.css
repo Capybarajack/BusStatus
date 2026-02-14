@@ -141,7 +141,32 @@ body::before{
 .section{margin: 12px 0}
 .section-h{display:flex; align-items:baseline; justify-content:space-between; margin: 12px 4px 8px}
 .section-title{font-weight:800; letter-spacing:.02em}
-.section-note{font-size:12px; color:rgba(255,255,255,.66)}
+.section-note{font-size:12px; color:rgba(255,255,255,.66); display:flex; align-items:center; gap:10px}
+
+.seg{
+  display:inline-flex;
+  gap:6px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgba(0,0,0,.14);
+  border: 1px solid rgba(255,255,255,.16);
+}
+
+.seg-btn{
+  border: 1px solid rgba(255,255,255,.14);
+  background: rgba(255,255,255,.08);
+  color: rgba(255,255,255,.82);
+  border-radius: 999px;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: .02em;
+}
+
+.seg-btn-on{
+  background: rgba(255,255,255,.16);
+  color: white;
+}
 
 .mini-btn{
   border: 1px solid rgba(255,255,255,.18);

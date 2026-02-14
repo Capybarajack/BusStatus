@@ -1,7 +1,8 @@
 const KEY = {
   fav: 'busstatus:favorites:v1',
   lastCity: 'busstatus:lastCity:v1',
-  favStop: 'busstatus:favStop:v1'
+  favStop: 'busstatus:favStop:v1',
+  favDir: 'busstatus:favDir:v1'
 }
 
 function baseId(routeItem) {
@@ -134,4 +135,15 @@ export function setFavoriteStop(name) {
 
 export function clearFavoriteStop() {
   localStorage.removeItem(KEY.favStop)
+}
+
+export function getFavoriteDirection(defaultDir = 0) {
+  const v = localStorage.getItem(KEY.favDir)
+  return v === '1' ? 1 : 0
+}
+
+export function setFavoriteDirection(dir) {
+  const d = dir === 1 ? '1' : '0'
+  localStorage.setItem(KEY.favDir, d)
+  return Number(d)
 }

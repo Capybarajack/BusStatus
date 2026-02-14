@@ -9,7 +9,9 @@ import {
   isFavorite,
   getFavoriteStop,
   setFavoriteStop,
-  clearFavoriteStop
+  clearFavoriteStop,
+  getFavoriteDirection,
+  setFavoriteDirection
 } from '../lib/storage'
 import { pickEtaToFavoriteStop } from '../lib/format'
 import { routeCard } from '../components/routeCard'
@@ -69,10 +71,16 @@ export function renderHome(root, { city }) {
 
   const favStopPanel = el('div', { class: 'favstop' })
 
+  const dirSeg = el('div', { class: 'seg', id: 'favDirSeg' },
+    el('button', { class: 'seg-btn', 'data-dir': '0' }, '去程'),
+    el('button', { class: 'seg-btn', 'data-dir': '1' }, '返程')
+  )
+
   const sectionFav = el('div', { class: 'section' },
     el('div', { class: 'section-h' },
       el('div', { class: 'section-title' }, '最愛路線'),
       el('div', { class: 'section-note' },
+        dirSeg,
         el('button', { class: 'mini-btn', id: 'favRefresh' }, '更新最愛')
       )
     ),
@@ -124,18 +132,28 @@ export function renderHome(root, { city }) {
   const input = app.querySelector('.search-input')
   const favList = app.querySelector('#favList')
   const favRefreshBtn = app.querySelector('#favRefresh')
+  const favDirSeg = app.querySelector('#favDirSeg')
   const resList = app.querySelector('#resList')
   const resMeta = app.querySelector('#resMeta')
 
   let favStop = getFavoriteStop()
+  let favDir = getFavoriteDirection(0)
   const hintCache = new Map() // key -> { at, hint }
   let favCooldownUntil = 0
+
+  function paintDirSeg() {
+    favDirSeg?.querySelectorAll('.seg-btn').forEach((b) => {
+      b.classList.toggle('seg-btn-on', Number(b.dataset.dir) === favDir)
+    })
+  }
 
   function openRoute(item) {
     const route = item?.RouteName?.Zh_tw || ''
     const c = item?.City || city
-    const d = item?.Direction === 1 ? '1' : '0'
-    location.hash = `#/route?city=${encodeURIComponent(c)}&route=${encodeURIComponent(route)}&dir=${encodeURIComponent(d)}`
+    const d = item?.Direction === 1 ? 1 : 0
+    favDir = setFavoriteDirection(d)
+    paintDirSeg()
+    location.hash = `#/route?city=${encodeURIComponent(c)}&route=${encodeURIComponent(route)}&dir=${encodeURIComponent(String(d))}`
   }
 
   function openFavStopSheet() {
@@ -291,21 +309,23 @@ export function renderHome(root, { city }) {
   function paintFavorites() {
     const favs = loadFavorites().filter((f) => (f?.City || '') === city)
 
+    // Filter by the selected direction (default follows last clicked favorite)
+    const filtered = favs.filter((f) => Number(f?.Direction ?? 0) === favDir)
+
     // Show per-direction favorites. (Schema already migrated to include Direction.)
-    const sorted = favs
+    const sorted = filtered
       .slice()
       .sort((a, b) => {
         const an = a?.RouteName?.Zh_tw || ''
         const bn = b?.RouteName?.Zh_tw || ''
-        if (an !== bn) return String(an).localeCompare(String(bn), 'zh-Hant')
-        return Number(a?.Direction ?? 0) - Number(b?.Direction ?? 0)
+        return String(an).localeCompare(String(bn), 'zh-Hant')
       })
 
     lastFavs = sorted.slice(0, 16)
 
     favList.innerHTML = ''
     if (!sorted.length) {
-      favList.append(el('div', { class: 'empty' }, '還沒有最愛路線，點右側星星收藏。'))
+      favList.append(el('div', { class: 'empty' }, `這個方向（${favDir === 1 ? '返程' : '去程'}）還沒有最愛路線。`))
       return
     }
 
@@ -316,11 +336,11 @@ export function renderHome(root, { city }) {
       const card = routeCard({
         item,
         favorite: true,
-        dirTag: item?.Direction === 1 ? '返程' : '去程',
+        dirTag: favDir === 1 ? '返程' : '去程',
         hint: favStop ? { text: `${favStop} · 讀取中…`, tone: 'muted' } : null,
         onToggleFav: (it) => {
           // In favorites list: toggle only this direction
-          toggleFavorite(it, it?.Direction === 1 ? 1 : 0)
+          toggleFavorite(it, favDir)
           paintFavorites()
           paintResults(lastResults)
         },
@@ -427,6 +447,15 @@ export function renderHome(root, { city }) {
     updateFavHints(lastFavs, { force: true })
   })
 
+  favDirSeg?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn')
+    if (!btn) return
+    favDir = setFavoriteDirection(Number(btn.dataset.dir) === 1 ? 1 : 0)
+    paintDirSeg()
+    paintFavorites()
+  })
+
+  paintDirSeg()
   paintFavStopPanel()
   paintFavorites()
   paintResults([])
